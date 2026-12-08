@@ -11,3 +11,10 @@ ENV/
 *.swo
 .DS_Store
 data/
+
+.pytest_cache/
+.coverage
+coverage.xml
+*.egg-info/
+build/
+dist/

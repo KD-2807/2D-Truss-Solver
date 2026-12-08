@@ -13,13 +13,14 @@ Three small collaborators:
     StabilityAnalyzer     decides stable / mechanism / indeterminate from G
     EquilibriumSolver     solves G x = -P
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from .domain import SUPPORTS, Axis, SupportRegistry, Truss
+from .domain import SUPPORTS, Axis, SupportRegistry, Truss, MemberGeometry
 from .results import AnalysisStatus
 
 RANK_TOL = 1e-9  # relative singular value threshold used for rank decisions
@@ -62,20 +63,27 @@ class EquilibriumAssembler:
         joint_ids = [p.id for p in truss.points]
         row = {pid: 2 * i for i, pid in enumerate(joint_ids)}
         xc, yc = truss.centroid
-        geometries = {m.id: truss.geometry_of(m) for m in truss.members}
+        points = {p.id: p for p in truss.points}
+        geometries = {
+            m.id: MemberGeometry.between(points[m.start_point], points[m.end_point])
+            for m in truss.members
+        }
 
         columns, unknowns, global_cols = [], [], []
         for member in truss.members:
             g = geometries[member.id]
             col = np.zeros(2 * len(joint_ids))
             a, b = row[member.start_point], row[member.end_point]
-            col[a], col[a + 1] = g.ux, g.uy  # tension pulls the start joint toward the end
+            col[a], col[a + 1] = (
+                g.ux,
+                g.uy,
+            )  # tension pulls the start joint toward the end
             col[b], col[b + 1] = -g.ux, -g.uy
             columns.append(col)
             unknowns.append(Unknown("member", member.id))
 
         for support in truss.supports:
-            point = truss.point(support.point)
+            point = points[support.point]
             for axis in self._registry.get(support.kind).reaction_axes:
                 col = np.zeros(2 * len(joint_ids))
                 if axis is Axis.X:
@@ -94,7 +102,9 @@ class EquilibriumAssembler:
 
         matrix = np.array(columns).T if columns else np.zeros((2 * len(joint_ids), 0))
         global_matrix = np.array(global_cols).T if global_cols else np.zeros((3, 0))
-        return EquilibriumSystem(matrix, -load_vector, unknowns, joint_ids, geometries, global_matrix)
+        return EquilibriumSystem(
+            matrix, -load_vector, unknowns, joint_ids, geometries, global_matrix
+        )
 
 
 @dataclass
@@ -107,6 +117,7 @@ class StabilityReport:
     mechanisms: int  # equations - rank
     degree: int  # unknowns - equations (> 0: statically indeterminate)
     params: dict = field(default_factory=dict)
+    singular_values: np.ndarray | None = None
 
 
 def matrix_rank(matrix: np.ndarray) -> int:
@@ -122,21 +133,40 @@ class StabilityAnalyzer:
     def analyze(self, system: EquilibriumSystem) -> StabilityReport:
         equations = system.matrix.shape[0]
         unknowns = system.matrix.shape[1]
-        rank = matrix_rank(system.matrix)
+        singular_values = np.linalg.svd(system.matrix, compute_uv=False)
+        rank = (
+            int((singular_values > RANK_TOL * singular_values[0]).sum())
+            if singular_values.size and singular_values[0] > 0
+            else 0
+        )
         external_rank = matrix_rank(system.global_matrix)
         mechanisms = equations - rank
         degree = unknowns - equations
         if mechanisms > 0:
-            status = (AnalysisStatus.UNSTABLE_EXTERNAL if external_rank < 3
-                      else AnalysisStatus.UNSTABLE_INTERNAL)
+            status = (
+                AnalysisStatus.UNSTABLE_EXTERNAL
+                if external_rank < 3
+                else AnalysisStatus.UNSTABLE_INTERNAL
+            )
         elif degree > 0:
             status = AnalysisStatus.INDETERMINATE
         else:
             status = AnalysisStatus.SOLVED
-        return StabilityReport(status, equations, unknowns, rank, external_rank,
-                               mechanisms, degree,
-                               {"mechanisms": mechanisms, "degree": degree,
-                                "reactions": system.n_reactions})
+        return StabilityReport(
+            status,
+            equations,
+            unknowns,
+            rank,
+            external_rank,
+            mechanisms,
+            degree,
+            {
+                "mechanisms": mechanisms,
+                "degree": degree,
+                "reactions": system.n_reactions,
+            },
+            singular_values,
+        )
 
 
 @dataclass
@@ -149,6 +179,4 @@ class EquilibriumSolver:
     def solve(self, system: EquilibriumSystem) -> Solution:
         values = np.linalg.solve(system.matrix, system.rhs)
         residual = float(np.abs(system.matrix @ values - system.rhs).max(initial=0.0))
-        tolerance = 1e-9 * max(1.0, float(np.abs(values).max(initial=0.0)))
-        values = np.where(np.abs(values) < tolerance, 0.0, values)
         return Solution(values, residual)

@@ -6,6 +6,8 @@ It asks the solver service for the analysis and holds no state.
 """
 from __future__ import annotations
 
+from .limits import install_limits, check_model_size
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
@@ -30,6 +32,7 @@ class RenderRequest(BaseModel):
 def create_app(solver: SolverPort, builder: SceneBuilder | None = None,
                panels: PanelPresenter | None = None) -> FastAPI:
     app = FastAPI(title="Truss scene service", version="1.0")
+    install_limits(app)
     builder, panels = builder or SceneBuilder(), panels or PanelPresenter()
 
     @app.get("/health")
@@ -42,6 +45,7 @@ def create_app(solver: SolverPort, builder: SceneBuilder | None = None,
 
     @app.post("/render")
     async def render(request: RenderRequest):
+        check_model_size(request.truss)
         t = Translator(request.lang)
         try:
             selection = Selection.parse(request.mode, request.target)

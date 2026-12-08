@@ -139,6 +139,10 @@ class Truss:
     loads: list = field(default_factory=list)
     supports: list = field(default_factory=list)
 
+    analysis_method: str = "auto"
+    manual: list = field(default_factory=list)
+    verification_settings: dict = field(default_factory=dict)
+
     # ---- building ---------------------------------------------------------
     def _add(self, table: list, entity):
         if any(e.id == entity.id for e in table):

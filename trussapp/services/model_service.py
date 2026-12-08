@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+from .limits import install_limits, check_model_size, MAX_MODELS
+
 import json
 import os
 import threading
@@ -12,7 +14,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException
-from pydantic import BaseModel
+from .schemas import CreateRequest
 
 from ..core.serialization import truss_from_dict, truss_to_dict
 from ..core.templates import list_templates, template_dict
@@ -49,6 +51,8 @@ class InMemoryTrussRepository(TrussRepository):
 
     def put(self, truss_id: str, truss: dict) -> None:
         with self._lock:
+            if truss_id not in self._data and len(self._data) >= MAX_MODELS:
+                raise ValueError(f"Model limit ({MAX_MODELS}) reached; delete unused models")
             self._data[truss_id] = truss
 
     def delete(self, truss_id: str) -> bool:
@@ -62,9 +66,10 @@ class JsonFileTrussRepository(TrussRepository):
     def __init__(self, directory: str | Path):
         self._dir = Path(directory)
         self._dir.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
 
     def _path(self, truss_id: str) -> Path:
-        if not truss_id.isalnum():
+        if not truss_id.isascii() or not truss_id.isalnum() or len(truss_id) > 64:
             raise ValueError("invalid truss id")
         return self._dir / f"{truss_id}.json"
 
@@ -77,9 +82,12 @@ class JsonFileTrussRepository(TrussRepository):
 
     def put(self, truss_id: str, truss: dict) -> None:
         path = self._path(truss_id)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(truss, indent=2, ensure_ascii=False), "utf-8")
-        tmp.replace(path)
+        with self._lock:
+            if not path.exists() and len(self.list_ids()) >= MAX_MODELS:
+                raise ValueError(f"Model limit ({MAX_MODELS}) reached; delete unused models")
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(truss, indent=2, ensure_ascii=False), "utf-8")
+            tmp.replace(path)
 
     def delete(self, truss_id: str) -> bool:
         path = self._path(truss_id)
@@ -89,18 +97,15 @@ class JsonFileTrussRepository(TrussRepository):
         return False
 
 
-class CreateRequest(BaseModel):
-    template: str | None = None
-    truss: dict | None = None
-
-
 def _normalize(data: dict) -> dict:
     """Parse + dump: stored documents are always clean and complete."""
+    check_model_size(data)
     return truss_to_dict(truss_from_dict(data))
 
 
 def create_app(repository: TrussRepository) -> FastAPI:
     app = FastAPI(title="Truss model service", version="1.0")
+    install_limits(app)
     validator = TrussValidator()
 
     def load_or_404(truss_id: str) -> dict:

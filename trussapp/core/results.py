@@ -13,6 +13,7 @@ class AnalysisStatus(str, Enum):
     UNSTABLE_EXTERNAL = "unstable_external"
     UNSTABLE_INTERNAL = "unstable_internal"
     INDETERMINATE = "indeterminate"
+    NUMERICAL_FAILURE = "numerical_failure"
 
 
 class MemberState(str, Enum):
@@ -77,6 +78,7 @@ class MemberResult:
     angle_deg: float
     force: float  # signed axial force, + tension / - compression (N)
     state: MemberState
+    stress: float | None = None  # Pa = N / m²
 
 
 @dataclass
@@ -127,6 +129,13 @@ class AnalysisResult:
     joint_views: dict = field(default_factory=dict)  # point id -> JointView
     member_views: dict = field(default_factory=dict)  # member id -> MemberView
     residual: float | None = None  # largest joint-equilibrium residual
+
+    diagnostics: dict = field(default_factory=dict)
+    verification: dict = field(default_factory=dict)
+    reliable: bool = False
+    method: str = "equilibrium"
+    displacements: list = field(default_factory=list)
+    stiffness: dict = field(default_factory=dict)
 
     @property
     def solved(self) -> bool:

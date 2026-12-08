@@ -4,23 +4,21 @@
 """
 from __future__ import annotations
 
+from .limits import install_limits
+
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from .schemas import CreateRequest
 
+from ..core.defaults import default_material
 from ..presentation.i18n import LANGUAGES, Translator
-from .clients import ModelClient, SceneClient
-from .ports import ModelPort, ScenePort, ServiceError
+from .clients import ModelClient, SceneClient, SolverClient
+from .ports import ModelPort, ScenePort, SolverPort, ServiceError
 
 STATIC_DIR = Path(__file__).parent / "static"
-
-
-class CreateRequest(BaseModel):
-    template: str | None = None
-    truss: dict | None = None
 
 
 def _http_error(exc: ServiceError) -> HTTPException:
@@ -28,8 +26,11 @@ def _http_error(exc: ServiceError) -> HTTPException:
     return HTTPException(status, exc.detail)
 
 
-def create_app(model: ModelPort, scene: ScenePort) -> FastAPI:
+def create_app(model: ModelPort, scene: ScenePort, solver: SolverPort | None = None) -> FastAPI:
     app = FastAPI(title="Truss gateway", version="1.0")
+    install_limits(app)
+    from .tool_routes import install_tools
+    install_tools(app, solver or SolverClient())
 
     @app.get("/api/health")
     async def health():
@@ -40,6 +41,10 @@ def create_app(model: ModelPort, scene: ScenePort) -> FastAPI:
             except ServiceError as exc:
                 report[name] = f"unreachable ({exc.detail})"
         return report
+
+    @app.get("/api/defaults")
+    def defaults():
+        return {"material": default_material()}
 
     @app.get("/api/languages")
     def languages():
@@ -99,4 +104,4 @@ def create_app(model: ModelPort, scene: ScenePort) -> FastAPI:
 
 
 def create_default_app() -> FastAPI:
-    return create_app(ModelClient(), SceneClient())
+    return create_app(ModelClient(), SceneClient(), SolverClient())

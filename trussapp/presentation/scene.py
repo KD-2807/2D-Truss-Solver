@@ -14,6 +14,7 @@ import math
 from dataclasses import asdict, dataclass, field
 
 from ..core.domain import Axis, Truss
+from ..core.validation import finite
 from ..core.errors import InvalidSelectionError, UnknownEntityError
 from ..core.results import AnalysisResult, ArrowStyle, ForceKind, ForceVector, MemberState
 from .i18n import Translator
@@ -201,7 +202,7 @@ class OverviewSceneBuilder:
         self._symbols = symbols or SupportSymbolFactory()
 
     def build(self, truss: Truss, analysis: AnalysisResult, t: Translator) -> Scene:
-        coords = {p.id: (p.x, p.y) for p in truss.points if p.x is not None and p.y is not None}
+        coords = {p.id: (p.x, p.y) for p in truss.points if finite(p.x) and finite(p.y)}
         xs = [c[0] for c in coords.values()] or [0.0]
         ys = [c[1] for c in coords.values()] or [0.0]
         span = max(max(xs) - min(xs), max(ys) - min(ys), 1.0)
@@ -226,14 +227,15 @@ class OverviewSceneBuilder:
                 symbols += self._symbols.build(s.kind, px, py, 0.05 * span,
                                                -1.0 if px <= cx else 1.0)
 
-        fmax = max([abs(v) for v in (l.fx for l in truss.loads)] +
-                   [abs(l.fy) for l in truss.loads] +
+        valid_loads = [l for l in truss.loads if finite(l.fx) and finite(l.fy)]
+        fmax = max([abs(l.fx) for l in valid_loads] +
+                   [abs(l.fy) for l in valid_loads] +
                    [abs(r.value) for r in analysis.reactions] + [1e-9])
 
         def length(value: float) -> float:
             return max(0.05, 0.17 * abs(value) / fmax) * span
 
-        for load in truss.loads:
+        for load in valid_loads:
             if load.point in coords and (load.fx or load.fy):
                 px, py = coords[load.point]
                 mag = math.hypot(load.fx, load.fy)

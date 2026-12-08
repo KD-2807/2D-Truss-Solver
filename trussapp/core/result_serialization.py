@@ -46,4 +46,10 @@ def analysis_from_dict(data: dict) -> AnalysisResult:
                                     [_force(f) for f in v["end_forces"]])
                       for k, v in data.get("member_views", {}).items()},
         residual=data.get("residual"),
+        diagnostics=data.get("diagnostics", {}),
+        verification=data.get("verification", {}),
+        reliable=data.get("reliable", False),
+        method=data.get("method", "equilibrium"),
+        displacements=data.get("displacements", []),
+        stiffness=data.get("stiffness", {}),
     )

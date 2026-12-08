@@ -40,19 +40,23 @@ class ResultAssembler:
         forces = {u.owner_id: float(v) for u, v in zip(self._unknowns, self._values)
                   if u.kind == "member"}
         out = []
+        materials = {m.id: m for m in self._truss.materials}
         for m in self._truss.members:
             g, n = self._geo[m.id], forces[m.id]
             out.append(MemberResult(m.id, m.name or m.id, m.start_point, m.end_point, m.material,
-                                    g.length, g.angle_deg, n, state_of(n, self._tol)))
+                                    g.length, g.angle_deg, n, state_of(n, self._tol),
+                                    n / materials[m.material].area))
         return out
 
     def reactions(self) -> list:
         out = []
+        supports = {s.id: s for s in self._truss.supports}
+        points = {p.id: p for p in self._truss.points}
         for u, v in zip(self._unknowns, self._values):
             if u.kind != "reaction":
                 continue
-            support = next(s for s in self._truss.supports if s.id == u.owner_id)
-            point = self._truss.point(support.point)
+            support = supports[u.owner_id]
+            point = points[support.point]
             label = point.name or point.id
             value = float(v)
             fx, fy = (value, 0.0) if u.axis.value == "x" else (0.0, value)

@@ -26,11 +26,23 @@ def to_text(value) -> str:
 
 
 def to_float(value, default=None):
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return default
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, str) and "," in value and "." not in value:
+        value = value.replace(",", ".")
     try:
         number = float(value)
     except (TypeError, ValueError):
-        return default
-    return number if math.isfinite(number) else default
+        return None
+    return number if math.isfinite(number) else None
+
+
+def load_number(value):
+    """Blank force components are zero; malformed input survives round trips."""
+    number = to_float(value, 0.0)
+    return number if number is not None else str(value)
 
 
 def _rows(data: dict, key: str) -> list:
@@ -55,16 +67,22 @@ def truss_from_dict(data: dict) -> Truss:
     for r in _rows(data, "loads"):
         truss.loads.append(Load(to_text(r.get("id")), to_text(r.get("name")),
                                 to_text(r.get("point")),
-                                to_float(r.get("Fx"), 0.0), to_float(r.get("Fy"), 0.0)))
+                                load_number(r.get("Fx")), load_number(r.get("Fy"))))
     for r in _rows(data, "supports"):
         truss.supports.append(Support(to_text(r.get("id")), to_text(r.get("name")),
                                       to_text(r.get("point")), to_text(r.get("type"))))
+    truss.analysis_method = data.get("analysis_method", "auto")
+    truss.manual = data.get("manual", [])
+    truss.verification_settings = data.get("verification_settings", {})
     return truss
 
 
 def truss_to_dict(truss: Truss) -> dict:
     return {
         "units": dict(UNITS),
+        "analysis_method": truss.analysis_method,
+        "manual": truss.manual,
+        "verification_settings": truss.verification_settings,
         "points": [{"id": p.id, "name": p.name, "x": p.x, "y": p.y} for p in truss.points],
         "members": [{"id": m.id, "name": m.name, "start_point": m.start_point,
                      "end_point": m.end_point, "material": m.material} for m in truss.members],
