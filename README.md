@@ -7,11 +7,16 @@
 Cần Python 3.10 trở lên. Chạy lệnh từ thư mục dự án.
 
 ```bash
-python -m pip install -e '.[desktop]'   # desktop (kèm báo cáo Excel)
-python main.py desktop
+python3 -m venv .venv
+source .venv/bin/activate
 
-python -m pip install -e '.[web]'       # web cục bộ (kèm báo cáo Excel)
-python main.py web                      # mở http://127.0.0.1:8000
+python -m pip install -e '.[desktop,web]'   # desktop + web (kèm báo cáo Excel)
+
+python3 -m pip install -e '.[desktop]'      # desktop (kèm báo cáo Excel)
+python3 main.py desktop
+
+python3 -m pip install -e '.[web]'          # web cục bộ (kèm báo cáo Excel)
+python3 main.py web                         # mở http://127.0.0.1:8000
 ```
 
 Sau khi cài còn có lệnh `2d-truss-solver desktop` / `2d-truss-solver web`. `requirements*.txt` giữ để tương thích; `requirements.txt` cài cả hai giao diện và gói test. Dùng như thư viện: `python -m pip install .` (chỉ cài lõi tính toán và NumPy).
@@ -157,8 +162,8 @@ Chín sheet, là ảnh chụp (snapshot), sửa file không tính lại. Ô tên
 ## Phát triển và test
 
 ```bash
-python -m pip install -e '.[desktop,web,test]'
-python -m pytest -q
+python3 -m pip install -e '.[desktop,web,test]'
+python3 -m pytest -q
 node --test tests/test_web_state.cjs   # cần Node.js 20+, chỉ để test JS
 ```
 
@@ -196,9 +201,9 @@ the rules or the material in `trussapp/core/defaults.py`, regenerate the browser
 assets and include them with the change.
 
 ```sh
-python -m pip install -e ".[codegen]"
-python scripts/build_editing.py
-python scripts/build_editing.py --check
+python3 -m pip install -e ".[codegen]"
+python3 scripts/build_editing.py
+python3 scripts/build_editing.py --check
 ```
 
 Web loads the material from `/api/defaults` and uses the generated
